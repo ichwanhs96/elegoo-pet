@@ -223,6 +223,39 @@ class PetTest(unittest.TestCase):
         self.assertEqual(self.robot.calls, [])
         self.assertEqual(self.tick({1: self.red})[0], "following person 1")
 
+    def test_scan_stops_the_moment_the_person_is_found(self):
+        self.pet.command("follow")
+        self.tick()
+        self.assertEqual(self.robot.calls, ["go right"])
+        self.robot.cm = 20  # close enough to stay put
+        self.assertEqual(self.tick({1: [300, 0, 500, 600]})[0], "following person 1")
+        self.assertEqual(self.robot.calls, ["stop"])
+
+    def walk(self, *centers):
+        """Follow someone through these positions, lose them, and return the scan's first move."""
+        self.pet = Pet(self.robot)
+        self.robot.cm = 20  # no forward movement
+        self.frame[:] = (0, 0, 200)
+        boxes = [[x - 100, 0, x + 100, 600] for x in centers]
+        self.pet.click(self.frame, {1: boxes[0]}, centers[0], 300)
+        for box in boxes:
+            self.tick({1: box})
+        self.tick()
+        self.tick(after=LOST_S)
+        return self.robot.calls
+
+    def test_scan_starts_the_way_the_person_walked(self):
+        self.assertEqual(self.walk(480, 440, 410), ["go left"])  # right of center, walking left
+        self.assertEqual(self.walk(320, 360, 390), ["go right"])  # left of center, walking right
+
+    def test_scan_starts_where_a_still_person_was(self):
+        self.assertEqual(self.walk(450, 450, 450), ["go right"])
+        self.assertEqual(self.walk(350, 350, 350), ["go left"])
+
+    def test_turning_is_not_mistaken_for_walking(self):
+        # far right, robot turns right, so they slide left in view while standing still
+        self.assertEqual(self.walk(650, 560, 480), ["go right"])
+
     def test_scan_backs_away_from_close_things(self):
         self.pet.command("follow")
         self.robot.cm = 10
@@ -258,6 +291,7 @@ class PetTest(unittest.TestCase):
     def test_voice_phrases(self):
         self.assertEqual(parse("dudu follow"), "follow")
         self.assertEqual(parse("due due look"), "look")
+        self.assertEqual(parse("dudu find me"), "follow")
         self.assertEqual(parse("[unk] dudu stop [unk]"), "stop")
         for chatter in ("", "[unk]", "follow", "stop", "[unk] look", "dudu", "[unk] dudu shake [unk]"):
             self.assertIsNone(parse(chatter))

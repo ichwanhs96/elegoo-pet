@@ -1,7 +1,7 @@
 """Follow one person, by mouse or voice.
 
 Click a person to follow them, click empty space to stop, press q to quit.
-Or say "dudu follow", "dudu stop", "dudu shake" or "dudu look".
+Or say "dudu follow", "dudu find me", "dudu stop", "dudu shake" or "dudu look".
 """
 
 import queue
@@ -24,6 +24,9 @@ SAME_CLOTHES = 0.7  # in testing the same person scored above 0.9, others below 
 CLEAR_LEAD = 0.15  # how much better than the runner-up a clothes match must be
 MOVE_MS = 400  # the robot stops by itself this long after the last command
 REFRESH_S = 0.1  # the 9600 baud link inside the robot cannot take unlimited commands
+WALK_S = 0.5  # compare positions this far apart to see which way the person is walking
+WALKING = 0.15  # offset change over WALK_S that counts as walking
+SETTLE_S = 0.3  # video lag: frames this soon after a turn still show it
 LOST_S = 1  # unseen this long before looking around
 SCAN_S = 18  # a full turn at the scan speed measured 15.5 s on carpet
 
@@ -92,7 +95,9 @@ class Pet:
         self.following = False
         self.trick = []  # steps left to run, one per video frame so the video and "stop" keep working
         self.seen_at = 0
-        self.side = "right"  # where the target was last seen, so the scan starts that way
+        self.side = "right"  # which way to start scanning
+        self.trail = []  # recent (time, offset) of the target, only while the camera is not turning
+        self.turned_at = 0
         self.moving, self.sent_at = None, 0
 
     def command(self, word):
@@ -113,6 +118,19 @@ class Pet:
         self.following, self.trick = self.target.id is not None, []
         if not self.following:
             self.halt()
+
+    def heading(self, offset, now):
+        """The side the target is leaving towards: where they walk, else where they are."""
+        if self.moving and self.moving[0] in ("left", "right"):
+            self.turned_at = now
+        if now - self.turned_at < SETTLE_S:  # turning makes people seem to move the other way
+            self.trail.clear()
+        else:
+            self.trail = [(t, x) for t, x in self.trail if now - t <= WALK_S] + [(now, offset)]
+            walked = offset - self.trail[0][1]
+            if abs(walked) > WALKING:
+                return "right" if walked > 0 else "left"
+        return "right" if offset > 0 else "left"
 
     def rock(self):
         if self.robot.drive("forward", ms=200):  # blocked: skip the way back too, or it creeps backward
@@ -145,7 +163,7 @@ class Pet:
         unseen = now - self.seen_at
         if person:
             self.seen_at = now
-            self.side = "right" if person[0] > 0 else "left"
+            self.side = self.heading(person[0], now)
             status = f"following person {self.target.id}"
         elif self.seen_at == 0:
             self.seen_at = now - LOST_S

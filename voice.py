@@ -1,4 +1,4 @@
-"""Listen for "dudu follow / stop / shake / look" on the Mac's default microphone, offline."""
+"""Listen for "dudu follow / find me / stop / shake / look" on the Mac's default microphone, offline."""
 
 import json
 import queue
@@ -8,7 +8,8 @@ import sounddevice
 import vosk
 
 MODEL_NAME = "vosk-model-small-en-us-0.15"
-COMMANDS = ("follow", "stop", "shake", "look")
+# "follow" already marks the first person it sees and scans if there is nobody, so "find me" is the same.
+COMMANDS = {"follow": "follow", "find me": "follow", "stop": "stop", "shake": "shake", "look": "look"}
 NAMES = ("dudu", "due due", "doo doo", "do do")  # how the recognizer spells the robot's name
 SILENT_S = 5
 
@@ -19,7 +20,7 @@ def parse(text):
     if re.search(rf"\b{name} stop\b", text):  # stop counts even in the middle of other speech
         return "stop"
     match = re.fullmatch(rf"{name} ({'|'.join(COMMANDS)})", text)
-    return match and match[1]
+    return match and COMMANDS[match[1]]
 
 
 def recognizer(rate):
@@ -38,7 +39,7 @@ def listen(on_command):
             samplerate=rate, blocksize=rate // 10, dtype="int16", channels=1,
             callback=lambda data, *_: audio.put(bytes(data)),
         ):
-            print("Voice control is on: say dudu follow, stop, shake or look.")
+            print("Voice control is on: say dudu follow, find me, stop, shake or look.")
             blocks, heard_sound = 0, False
             while True:
                 data = audio.get()
@@ -47,9 +48,10 @@ def listen(on_command):
                 if blocks == SILENT_S * 10 and not heard_sound:
                     print("The microphone is silent. Allow your terminal under Privacy & Security > Microphone.")
                 if recognize.AcceptWaveform(data):
-                    command = parse(json.loads(recognize.Result())["text"])
+                    text = json.loads(recognize.Result())["text"]
+                    command = parse(text)
                     if command:
-                        print(f"Heard: dudu {command}")
+                        print(f"Heard: {text}")
                         on_command(command)
     except Exception as error:  # the robot must stay controllable by mouse without a microphone
         print(f"Voice control is off: {error}")
