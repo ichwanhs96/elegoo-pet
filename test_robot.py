@@ -7,6 +7,7 @@ import threading
 import time
 import unittest
 
+from detect import watch_distance
 from robot import Robot
 
 
@@ -86,6 +87,25 @@ class RobotTest(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 1.5)
         time.sleep(0.1)
         self.assertEqual(fake.sent()[-2:], [2, 100])
+
+    def test_watch_distance_clears_stale_reading_on_disconnect(self):
+        fake = FakeRobot((42,))
+        self.addCleanup(fake.server.close)
+        robots = []
+
+        def connect():
+            if robots:
+                raise ConnectionRefusedError
+            robots.append(Robot("127.0.0.1", fake.port))
+            return robots[0]
+
+        reading = {"cm": None}
+        threading.Thread(target=watch_distance, args=(reading, connect), daemon=True).start()
+        time.sleep(0.3)
+        self.assertEqual(reading["cm"], 42)
+        robots[0]._sock.shutdown(socket.SHUT_RDWR)
+        time.sleep(0.5)
+        self.assertIsNone(reading["cm"])
 
     def test_rejects_unsafe_values(self):
         fake, robot = self.connect()
