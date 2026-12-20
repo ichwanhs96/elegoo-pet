@@ -1,0 +1,101 @@
+"""Tests against a fake robot that answers like the stock firmware."""
+
+import json
+import re
+import socket
+import threading
+import time
+import unittest
+
+from robot import Robot
+
+
+class FakeRobot:
+    def __init__(self, distances=(100,)):
+        self.distances = list(distances)  # the last value repeats
+        self.commands, self.heartbeats = [], 0
+        self.server = socket.create_server(("127.0.0.1", 0))
+        self.port = self.server.getsockname()[1]
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def serve(self):
+        conn, _ = self.server.accept()
+        conn.sendall(b"error:deserializeJson\r\n{Heart")  # boot noise and a split frame
+        time.sleep(0.02)
+        conn.sendall(b"beat}")
+        buffer = ""
+        while data := conn.recv(1024):
+            buffer += data.decode()
+            while match := re.search(r"\{[^{}]*\}", buffer):
+                buffer = buffer[match.end() :]
+                if match[0] == "{Heartbeat}":
+                    self.heartbeats += 1
+                    continue
+                command = json.loads(match[0])
+                self.commands.append(command)
+                if command["N"] == 21:
+                    cm = self.distances.pop(0) if len(self.distances) > 1 else self.distances[0]
+                    conn.sendall(f"{{{command['H']}_{cm}}}".encode())
+                elif command["N"] == 5:
+                    conn.sendall(f"{{{command['H']}_ok}}".encode())
+                elif command["N"] == 100:
+                    conn.sendall(b"{ok}")
+        conn.close()
+
+    def sent(self, skip=(21,)):
+        return [c["N"] for c in self.commands if c["N"] not in skip]
+
+
+class RobotTest(unittest.TestCase):
+    def connect(self, *distances):
+        fake = FakeRobot(distances or (100,))
+        robot = Robot("127.0.0.1", fake.port)
+        self.addCleanup(fake.server.close)
+        self.addCleanup(robot.close)
+        return fake, robot
+
+    def test_distance_and_heartbeat(self):
+        fake, robot = self.connect(42)
+        time.sleep(0.1)
+        self.assertEqual(robot.distance(), 42)
+        self.assertEqual(fake.heartbeats, 1)
+
+    def test_pan_stops_the_car_first(self):
+        fake, robot = self.connect()
+        robot.pan(60)
+        self.assertEqual(fake.sent(), [100, 5])
+        self.assertEqual(fake.commands[-1]["D2"], 60)
+
+    def test_forward_centers_head_and_is_time_limited(self):
+        fake, robot = self.connect()
+        self.assertTrue(robot.drive("forward", speed=90, ms=200))
+        self.assertEqual(fake.sent(), [100, 5, 2])
+        move = next(c for c in fake.commands if c["N"] == 2)
+        self.assertEqual((move["D1"], move["D2"], move["T"]), (3, 90, 200))
+
+    def test_forward_refuses_when_blocked_or_sensor_fails(self):
+        for cm in (20, 0):
+            fake, robot = self.connect(cm)
+            self.assertFalse(robot.drive("forward"))
+            self.assertNotIn(2, fake.sent())
+
+    def test_forward_stops_when_something_appears(self):
+        fake, robot = self.connect(100, 100, 10)
+        start = time.monotonic()
+        self.assertFalse(robot.drive("forward", ms=2000))
+        self.assertLess(time.monotonic() - start, 1.5)
+        time.sleep(0.1)
+        self.assertEqual(fake.sent()[-2:], [2, 100])
+
+    def test_rejects_unsafe_values(self):
+        fake, robot = self.connect()
+        for bad in ({"ms": 0}, {"ms": 9999}, {"speed": 0}, {"speed": 255}):
+            with self.assertRaises(ValueError):
+                robot.drive("backward", **bad)
+        with self.assertRaises(ValueError):
+            robot.pan(180)
+        self.assertEqual(fake.commands, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

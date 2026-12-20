@@ -1,0 +1,51 @@
+# elegoo-pet
+
+Drives an Elegoo Smart Robot Car V4.0 (stock firmware) from a Mac and finds people in its camera video.
+
+## Setup
+
+Do this while online. The robot's own Wi-Fi has no internet.
+
+```bash
+uv sync
+uv run python -c "from ultralytics import YOLO; YOLO('yolo26n.pt')"   # downloads the model
+```
+
+## Use
+
+Join the robot's `ELEGOO-...` Wi-Fi and close ElegooKit: the robot accepts one controller at a time.
+
+```bash
+uv run robot.py distance          # cm, up to 150
+uv run robot.py pan 60            # 10 right, 90 center, 170 left
+uv run robot.py left --ms 200     # also right, forward, backward
+uv run robot.py stop
+uv run detect.py                  # live video with people marked, q quits
+uv run detect.py 0                # same, using a webcam
+```
+
+From Python:
+
+```python
+from robot import Robot
+
+with Robot() as robot:
+    robot.pan(90)
+    if robot.distance() > 50:
+        robot.drive("forward", speed=100, ms=500)
+```
+
+## Safety
+
+- Every move is timed by the robot itself, 2 seconds at most.
+- `forward` centers the head, then refuses or stops if something is within 20 cm.
+- Other directions have no sensor. Nothing detects table edges or stairs, so test on the floor.
+
+## Test
+
+```bash
+uv run python -m unittest
+```
+
+If the connection fails with "No route to host", allow your terminal under
+System Settings > Privacy & Security > Local Network.
