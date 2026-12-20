@@ -12,6 +12,7 @@ from robot import STOP_CM, Robot
 
 STREAM = "http://192.168.4.1:81/stream"
 MODEL = Path(__file__).with_name("yolo26n.pt")
+WINDOW = "robot"
 PERSON = 0  # COCO class id
 GREEN, RED = (0, 255, 0), (0, 0, 255)
 
@@ -23,12 +24,19 @@ def detections(source=STREAM, confidence=0.5):
     )
 
 
+def place(box, frame):
+    """(offset, height, width) of a box. offset: -1 left edge, 0 center, 1 right edge; sizes are 0 to 1."""
+    x1, y1, x2, y2 = box
+    frame_height, frame_width = frame.shape[:2]
+    return (x1 + x2) / frame_width - 1, (y2 - y1) / frame_height, (x2 - x1) / frame_width
+
+
 def nearest(result):
-    """(offset, height, width) of the biggest person, or None. offset: -1 left edge, 0 center, 1 right edge."""
-    if not len(result.boxes):
+    """place() of the biggest person, or None."""
+    boxes = result.boxes.xyxy.tolist()
+    if not boxes:
         return None
-    x, _, width, height = max(result.boxes.xywhn.tolist(), key=lambda box: box[2] * box[3])
-    return x * 2 - 1, height, width
+    return place(max(boxes, key=lambda box: (box[2] - box[0]) * (box[3] - box[1])), result.orig_img)
 
 
 def person_line(person):
@@ -45,7 +53,7 @@ def show(result, *lines):
     frame = result.plot()
     for row, (text, color) in enumerate(lines, 1):
         cv2.putText(frame, text, (10, 35 * row), cv2.FONT_HERSHEY_SIMPLEX, 1, color, 2)
-    cv2.imshow("robot", frame)
+    cv2.imshow(WINDOW, frame)
     return cv2.waitKey(1) == ord("q")
 
 

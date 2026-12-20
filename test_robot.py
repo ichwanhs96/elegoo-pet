@@ -7,8 +7,10 @@ import threading
 import time
 import unittest
 
+import numpy as np
+
 from detect import watch_distance
-from follow import next_move
+from follow import Target, next_move
 from robot import Robot
 
 
@@ -118,25 +120,42 @@ class RobotTest(unittest.TestCase):
         self.assertEqual(fake.commands, [])
 
 
-class NextMoveTest(unittest.TestCase):
-    def test_decisions(self):
-        centered, right, left = (0.0, 0.8, 0.2), (0.4, 0.8, 0.2), (-0.9, 0.8, 0.2)
+class FollowTest(unittest.TestCase):
+    def test_next_move(self):
+        centered, right, far_left = (0.0, 0.8, 0.2), (0.4, 0.8, 0.2), (-0.9, 0.8, 0.2)
         filling_view = (0.0, 1.0, 0.6)
         cases = [
             (0, centered, None),  # sensor failed
-            (14, None, ("backward", 150)),  # too close, even with nobody in view
-            (14, right, ("backward", 150)),
+            (14, None, ("backward", 80)),  # too close, even with nobody chosen
+            (14, right, ("backward", 80)),
             (15, centered, None),
             (25, centered, None),
-            (26, centered, ("forward", 300)),
+            (26, centered, ("forward", 70)),
+            (150, centered, ("forward", 100)),
             (150, None, None),
-            (150, right, ("right", 200)),
-            (150, left, ("left", 300)),
+            (150, right, ("right", 50)),
+            (150, far_left, ("left", 70)),
             (150, filling_view, None),  # sensor missed them, camera did not
         ]
         for cm, person, expected in cases:
             with self.subTest(cm=cm, person=person):
                 self.assertEqual(next_move(cm, person), expected)
+
+    def test_target_sticks_to_the_chosen_person(self):
+        frame = np.zeros((600, 800, 3), np.uint8)
+        red, blue, red_twin = [0, 0, 200, 600], [300, 0, 500, 600], [600, 0, 800, 600]
+        for box, color in ((red, (0, 0, 200)), (blue, (200, 0, 0)), (red_twin, (0, 0, 200))):
+            frame[:, box[0] : box[2]] = color
+        target = Target()
+        self.assertIsNone(target.find(frame, {1: red, 2: blue}))  # nobody chosen yet
+        target.choose(frame, {1: red, 2: blue}, 100, 300)
+        self.assertEqual(target.find(frame, {1: red, 2: blue}), red)
+        self.assertIsNone(target.find(frame, {2: blue}))  # gone: do not switch to someone else
+        self.assertIsNone(target.find(frame, {7: red, 8: red_twin}))  # ambiguous: do not guess
+        self.assertEqual(target.find(frame, {2: blue, 9: red}), red)  # back with a new number
+        self.assertEqual(target.id, 9)
+        target.choose(frame, {2: blue, 9: red}, 250, 300)  # clicked empty space
+        self.assertIsNone(target.find(frame, {2: blue, 9: red}))
 
 
 if __name__ == "__main__":

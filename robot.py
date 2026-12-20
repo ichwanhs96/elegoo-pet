@@ -57,20 +57,23 @@ class Robot:
         time.sleep(0.6)  # the firmware replies before the servo arrives
         self._angle = angle
 
-    def drive(self, direction, speed=100, ms=300):
-        """Move for ms milliseconds. Returns False if something in front prevented or cut it short."""
+    def go(self, direction, speed=100, ms=300):
+        """Start moving and return at once. The robot stops after ms unless sent another go. No obstacle check."""
         if not 1 <= speed <= 180:
             raise ValueError("speed must be 1 to 180")
         if not 1 <= ms <= 2000:  # the firmware treats 0 as "forever"
             raise ValueError("ms must be 1 to 2000")
-        code = DIRECTIONS[direction]
+        self._send(N=2, D1=DIRECTIONS[direction], D2=speed, T=ms)
+
+    def drive(self, direction, speed=100, ms=300):
+        """Move for ms milliseconds. Returns False if something in front prevented or cut it short."""
         forward = direction == "forward"
         if forward:
             if self._angle != CENTER:  # the distance sensor turns with the head
                 self.pan(CENTER)
             if self._blocked():
                 return False
-        self._send(N=2, D1=code, D2=speed, T=ms)
+        self.go(direction, speed, ms)
         end = time.monotonic() + ms / 1000
         while (left := end - time.monotonic()) > 0:
             if forward and self._blocked():

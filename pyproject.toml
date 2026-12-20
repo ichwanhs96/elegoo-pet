@@ -3,5 +3,6 @@ name = "elegoo-pet"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
+    "lap>=0.5.14",
     "ultralytics>=8.4.250",
 ]

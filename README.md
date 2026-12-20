@@ -20,7 +20,7 @@ uv run robot.py distance          # cm, up to 150
 uv run robot.py pan 60            # 10 right, 90 center, 170 left
 uv run robot.py left --ms 200     # also right, forward, backward
 uv run robot.py stop
-uv run follow.py                  # follow the nearest person, q stops
+uv run follow.py                  # click a person to follow, click empty space to let go, q quits
 uv run detect.py                  # live video with people marked, q quits
 uv run detect.py --distance       # also shows the distance sensor; robot.py can't connect meanwhile
 uv run detect.py 0                # same, using a webcam
