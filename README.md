@@ -39,7 +39,9 @@ In `follow.py`:
 | q | Quit |
 
 If it loses the person, it turns once around on the spot to look for them,
-starting the way they were walking, or else the side they were last on.
+starting the way they were walking, or else the side they were last on. It pauses when it
+sees someone and compares their clothes with every look it remembers from following:
+0.7 or better is them, 0.4 or better is accepted if they are alone, less is someone else.
 Voice uses the Mac's default microphone and works offline.
 
 From Python:

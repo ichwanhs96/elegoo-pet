@@ -210,9 +210,51 @@ class PetTest(unittest.TestCase):
         self.assertEqual(self.robot.calls, ["go left"])
         self.assertEqual(self.tick({2: self.blue})[0], "lost sight, waiting")
         self.assertEqual(self.robot.calls, [])
-        self.tick({2: self.blue}, after=LOST_S)
+        self.tick(after=LOST_S)
         self.assertEqual(self.robot.calls, ["go left"])  # towards where they were last seen
         self.assertEqual(self.tick({2: self.blue, 5: self.red})[0], "following person 5")
+
+    def look_at(self, color, faint=False):
+        """Follow red, lose them, scan onto someone wearing color, and return every status and move."""
+        self.pet.click(self.frame, {1: self.red}, 100, 300)
+        self.tick({1: self.red})
+        self.tick(after=LOST_S + 0.1)
+        self.frame[:, 300:500] = color
+        seen = []
+        for n in range(8):
+            if faint and n < 2:
+                status = self.pet.tick(self.frame, {}, self.now, [self.blue])[0]
+            else:
+                status = self.tick({7: self.blue})[0]
+            seen.append((status, list(self.robot.calls)))
+        return seen
+
+    def test_scan_pauses_then_follows_a_lone_person_who_might_be_them(self):
+        mixed = np.zeros((1, 200, 3), np.uint8)
+        mixed[:, :88], mixed[:, 88:] = (0, 0, 200), (0, 200, 0)  # less than half still looks red
+        seen = self.look_at(mixed)
+        self.assertEqual(seen[0], ("is that you?", ["stop"]))
+        self.assertEqual(seen[-1][0], "following person 7")
+        self.assertEqual(self.pet.target.id, 7)
+
+    def test_scan_moves_on_from_someone_in_clearly_different_clothes(self):
+        seen = self.look_at((200, 0, 0))
+        self.assertEqual(seen[0][0], "is that you?")
+        self.assertEqual(seen[-1], ("looking around", ["go left"]))
+
+    def test_scan_pauses_for_a_faint_detection(self):
+        self.assertEqual(self.look_at((200, 0, 0), faint=True)[0][0], "is that you?")
+
+    def test_remembers_new_looks_but_not_a_sudden_stranger(self):
+        target = Target()
+        target.choose(self.frame, {1: self.red}, 100, 300)
+        self.frame[:, 100:200] = (0, 200, 0)  # they turn: half the torso changes
+        target.find(self.frame, {1: self.red})
+        self.assertEqual(len(target.looks), 2)
+        target.find(self.frame, {1: self.red})
+        self.assertEqual(len(target.looks), 2)  # already known
+        target.find(self.frame, {1: self.blue})  # the number jumped to someone else
+        self.assertEqual(len(target.looks), 2)
 
     def test_scan_gives_up_after_one_turn_and_resumes_on_sight(self):
         self.pet.command("follow")

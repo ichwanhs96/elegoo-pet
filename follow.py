@@ -21,6 +21,9 @@ RESUME_CM = 25  # gap above STOP_CM, or the robot would rock back and forth
 CENTERED = 0.25  # offset that counts as facing the person; must exceed the turn made during video lag
 CLOSE_WIDTH = 0.45  # a person this wide in the frame is close, even if the sensor misses soft clothes
 SAME_CLOTHES = 0.7  # in testing the same person scored above 0.9, others below 0.6
+MAYBE_CLOTHES = 0.4  # least match to follow a lone person we are unsure about; below is clearly someone else
+KNOWN_LOOK = 0.9  # more alike than this is not worth remembering again
+MAX_LOOKS = 30
 CLEAR_LEAD = 0.15  # how much better than the runner-up a clothes match must be
 MOVE_MS = 400  # the robot stops by itself this long after the last command
 REFRESH_S = 0.1  # the 9600 baud link inside the robot cannot take unlimited commands
@@ -28,6 +31,10 @@ WALK_S = 0.5  # compare positions this far apart to see which way the person is 
 WALKING = 0.15  # offset change over WALK_S that counts as walking
 SETTLE_S = 0.3  # video lag: frames this soon after a turn still show it
 LOST_S = 1  # unseen this long before looking around
+LOOK_S = 1  # pause this long when the scan passes someone
+LOOK_AGAIN_S = 2  # then turn at least this long before the next pause
+IN_VIEW = 0.6  # offset within which enough of a person shows to judge
+FAINT = 0.25  # detection confidence worth pausing for
 SCAN_S = 18  # a full turn at the scan speed measured 15.5 s on carpet
 
 
@@ -43,31 +50,44 @@ def clothes(frame, box):
 
 
 class Target:
-    """The chosen person: a tracking number, plus their clothes to find them again when it changes."""
+    """The chosen person: a tracking number, plus how their clothes look to find them again when it changes."""
 
     def __init__(self):
-        self.id = self.look = None
+        self.id, self.looks = None, []
 
     def choose(self, frame, people, x, y):
-        self.id = self.look = None
+        self.id, self.looks = None, []
         hits = [(box[2] - box[0], i) for i, box in people.items() if box[0] <= x <= box[2] and box[1] <= y <= box[3]]
         if hits:
             self.id = min(hits)[1]  # overlapping boxes: the narrowest is the one aimed at
-            self.look = clothes(frame, people[self.id])
+            look = clothes(frame, people[self.id])
+            if look is not None:
+                self.looks.append(look)
+
+    def match(self, look):
+        """How well clothes match the closest remembered look; 1 is identical."""
+        if look is None:
+            return 0
+        return max((cv2.compareHist(known, look, cv2.HISTCMP_CORREL) for known in self.looks), default=0)
 
     def find(self, frame, people):
-        """The target's box, or None if not in view."""
-        if self.id not in people and self.look is not None:
-            scores = []
-            for i, box in people.items():
-                look = clothes(frame, box)
-                if look is not None:
-                    scores.append((cv2.compareHist(self.look, look, cv2.HISTCMP_CORREL), i))
-            scores.sort(reverse=True)
+        """The target's box, or None if nobody in view is surely them."""
+        if self.id in people:
+            self.remember(clothes(frame, people[self.id]))
+        else:
+            scores = sorted(((self.match(clothes(frame, box)), i) for i, box in people.items()), reverse=True)
             if scores and scores[0][0] >= SAME_CLOTHES:
                 if len(scores) == 1 or scores[0][0] - scores[1][0] >= CLEAR_LEAD:
+                    print(f"Found you: person {scores[0][1]}, clothes match {scores[0][0]:.2f}")
                     self.id = scores[0][1]
         return people.get(self.id)
+
+    def remember(self, look):
+        """Keep this look if it is new: their back, other light. A sudden big change may be someone else, so skip it."""
+        if MAYBE_CLOTHES <= self.match(look) < KNOWN_LOOK:
+            self.looks.append(look)
+            if len(self.looks) > MAX_LOOKS:
+                del self.looks[1]  # never the first: that one was chosen on purpose
 
 
 def next_move(cm, person):
@@ -98,10 +118,12 @@ class Pet:
         self.side = "right"  # which way to start scanning
         self.trail = []  # recent (time, offset) of the target, only while the camera is not turning
         self.turned_at = 0
+        self.look_started, self.look_again, self.matches = None, 0, []
         self.moving, self.sent_at = None, 0
 
     def command(self, word):
         robot = self.robot
+        self.look_started, self.look_again = None, 0
         if word == "follow":
             self.target, self.following, self.trick = Target(), True, []
             self.seen_at = 0  # nobody yet, so start scanning right away
@@ -114,6 +136,7 @@ class Pet:
             self.trick = [lambda: robot.pan(130), lambda: robot.pan(50)] * 3
 
     def click(self, frame, people, x, y):
+        self.look_started, self.look_again = None, 0
         self.target.choose(frame, people, x, y)
         self.following, self.trick = self.target.id is not None, []
         if not self.following:
@@ -132,6 +155,28 @@ class Pet:
                 return "right" if walked > 0 else "left"
         return "right" if offset > 0 else "left"
 
+    def look(self, frame, people, faint, now):
+        """While searching, pause for anyone in view and compare several frames. Returns their box if accepted."""
+        if not self.look_started:
+            anyone = any(abs(place(box, frame)[0]) < IN_VIEW for box in (*people.values(), *faint))
+            if anyone and self.seen_at and now - self.seen_at >= LOST_S and now >= self.look_again:
+                self.look_started, self.matches = now, []
+            return None
+        if len(people) == 1:  # with several people in view, only a sure match counts
+            self.matches.append(self.target.match(clothes(frame, *people.values())))
+        if now - self.look_started < LOOK_S:
+            return None
+        self.seen_at += now - self.look_started
+        self.look_started, self.look_again = None, now + LOOK_AGAIN_S
+        score = sum(self.matches) / len(self.matches) if self.matches else 0
+        accepted = len(people) == 1 and score >= MAYBE_CLOTHES
+        print(f"Looked at {len(people)} people, clothes match {score:.2f}: {'following' if accepted else 'not you'}")
+        if not accepted:
+            return None
+        self.target.id = next(iter(people))
+        self.target.remember(clothes(frame, people[self.target.id]))
+        return people[self.target.id]
+
     def rock(self):
         if self.robot.drive("forward", ms=200):  # blocked: skip the way back too, or it creeps backward
             self.robot.drive("backward", ms=200)
@@ -140,8 +185,11 @@ class Pet:
         self.robot.stop()
         self.moving = None
 
-    def tick(self, frame, people, now):
-        """Do the next thing. Returns (status, target's box or None, distance, move or None)."""
+    def tick(self, frame, people, now, faint=()):
+        """Do the next thing. Returns (status, target's box or None, distance, move or None).
+
+        faint: boxes that may be people but are too weak for the tracker to number.
+        """
         if self.trick:
             self.moving = None  # tricks drive the robot themselves
             self.trick.pop(0)()
@@ -157,11 +205,12 @@ class Pet:
         if self.target.id is None and people:
             x1, y1, x2, y2 = max(people.values(), key=lambda box: (box[2] - box[0]) * (box[3] - box[1]))
             self.target.choose(frame, people, (x1 + x2) / 2, (y1 + y2) / 2)
-        box = self.target.find(frame, people)
+        box = self.target.find(frame, people) or self.look(frame, people, faint, now)
         person = place(box, frame) if box else None
         move = next_move(cm, person)
-        unseen = now - self.seen_at
+        unseen = (self.look_started or now) - self.seen_at  # pausing does not use up scan time
         if person:
+            self.look_started = None
             self.seen_at = now
             self.side = self.heading(person[0], now)
             status = f"following person {self.target.id}"
@@ -169,6 +218,8 @@ class Pet:
             self.seen_at = now - LOST_S
             unseen = LOST_S
             status = "looking around"
+        elif self.look_started:
+            status = "is that you?"
         elif unseen < LOST_S:
             status = "lost sight, waiting"
         elif unseen < LOST_S + SCAN_S:
@@ -203,12 +254,13 @@ def main():
         for result in frames:
             frame, boxes = result.orig_img, result.boxes
             people = dict(zip(boxes.id.int().tolist(), boxes.xyxy.tolist())) if boxes.is_track else {}
+            faint = [] if boxes.is_track else boxes.xyxy[boxes.conf >= FAINT].tolist()
             while not words.empty():
                 pet.command(words.get())
             if clicks:
                 pet.click(frame, people, *clicks[-1])
                 clicks.clear()
-            status, box, cm, move = pet.tick(frame, people, time.monotonic())
+            status, box, cm, move = pet.tick(frame, people, time.monotonic(), faint)
             if box:
                 cv2.rectangle(frame, (int(box[0]), int(box[1])), (int(box[2]), int(box[3])), GREEN, 8)
             action = f"action: {move[0] if move else 'stay'}"

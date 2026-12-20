@@ -1,8 +1,8 @@
 # Ultralytics BoT-SORT defaults, except where commented.
 tracker_type: botsort
-track_high_thresh: 0.4
+track_high_thresh: 0.3
 track_low_thresh: 0.15 # keep following a known person through weak detections
-new_track_thresh: 0.5 # but only number clear ones
+new_track_thresh: 0.4 # least confidence to lock on; a seated person in dim light scored about 0.5
 track_buffer: 60 # about 3 s of video
 match_thresh: 0.8
 fuse_score: True
