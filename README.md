@@ -8,7 +8,8 @@ Do this while online. The robot's own Wi-Fi has no internet.
 
 ```bash
 uv sync
-uv run python -c "from ultralytics import YOLO; YOLO('yolo26n.pt')"   # downloads the model
+uv run python -c "from ultralytics import YOLO; YOLO('yolo26n.pt')"   # person model
+uv run python -c "import voice; voice.recognizer(16000)"                # speech model
 ```
 
 ## Use
@@ -20,11 +21,25 @@ uv run robot.py distance          # cm, up to 150
 uv run robot.py pan 60            # 10 right, 90 center, 170 left
 uv run robot.py left --ms 200     # also right, forward, backward
 uv run robot.py stop
-uv run follow.py                  # click a person to follow, click empty space to let go, q quits
+uv run follow.py                  # follow one person, by mouse or voice
 uv run detect.py                  # live video with people marked, q quits
 uv run detect.py --distance       # also shows the distance sensor; robot.py can't connect meanwhile
 uv run detect.py 0                # same, using a webcam
 ```
+
+In `follow.py`:
+
+| Control | Effect |
+|---|---|
+| Click a person | Follow them |
+| Click empty space, or "dudu stop" | Stop |
+| "dudu follow" | Mark and follow the first person it sees |
+| "dudu shake" | Rock forward and back |
+| "dudu look" | Turn the camera left and right |
+| q | Quit |
+
+If it loses the person, it turns once around on the spot to look for them.
+Voice uses the Mac's default microphone and works offline.
 
 From Python:
 

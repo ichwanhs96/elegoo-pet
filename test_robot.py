@@ -10,8 +10,9 @@ import unittest
 import numpy as np
 
 from detect import watch_distance
-from follow import Target, next_move
+from follow import LOST_S, SCAN_S, Pet, Target, next_move
 from robot import Robot
+from voice import parse
 
 
 class FakeRobot:
@@ -156,6 +157,110 @@ class FollowTest(unittest.TestCase):
         self.assertEqual(target.id, 9)
         target.choose(frame, {2: blue, 9: red}, 250, 300)  # clicked empty space
         self.assertIsNone(target.find(frame, {2: blue, 9: red}))
+
+
+class StubRobot:
+    def __init__(self):
+        self.angle, self.cm, self.calls = 90, 100, []
+
+    def distance(self):
+        return self.cm
+
+    def pan(self, angle):
+        self.angle = angle
+        self.calls.append(f"pan {angle}")
+
+    def go(self, direction, speed, ms):
+        self.calls.append(f"go {direction}")
+
+    def drive(self, direction, ms):
+        if direction == "forward" and self.cm <= 15:
+            return False
+        self.calls.append(f"drive {direction}")
+        return True
+
+    def stop(self):
+        self.calls.append("stop")
+
+
+class PetTest(unittest.TestCase):
+    def setUp(self):
+        self.robot = StubRobot()
+        self.pet = Pet(self.robot)
+        self.frame = np.zeros((600, 800, 3), np.uint8)
+        self.frame[:, :200], self.frame[:, 300:500] = (0, 0, 200), (200, 0, 0)
+        self.red, self.blue = [0, 0, 200, 600], [300, 0, 500, 600]
+        self.now = time.monotonic()
+
+    def tick(self, people=(), after=0.2):
+        self.now += after
+        self.robot.calls.clear()
+        return self.pet.tick(self.frame, dict(people), self.now)
+
+    def test_idle_never_moves(self):
+        self.robot.cm = 5
+        self.tick({1: self.red})
+        self.assertEqual(self.robot.calls, [])
+
+    def test_follow_scans_then_marks_the_first_person_and_keeps_them(self):
+        self.pet.command("follow")
+        self.assertEqual(self.tick()[0], "looking around")
+        self.assertEqual(self.robot.calls, ["go right"])
+        self.assertEqual(self.tick({1: self.red})[0], "following person 1")
+        self.assertEqual(self.robot.calls, ["go left"])
+        self.assertEqual(self.tick({2: self.blue})[0], "lost sight, waiting")
+        self.assertEqual(self.robot.calls, [])
+        self.tick({2: self.blue}, after=LOST_S)
+        self.assertEqual(self.robot.calls, ["go left"])  # towards where they were last seen
+        self.assertEqual(self.tick({2: self.blue, 5: self.red})[0], "following person 5")
+
+    def test_scan_gives_up_after_one_turn_and_resumes_on_sight(self):
+        self.pet.command("follow")
+        self.tick()
+        self.assertEqual(self.tick(after=SCAN_S + LOST_S)[0], "nobody found, waiting")
+        self.assertEqual(self.robot.calls, ["stop"])
+        self.tick()
+        self.assertEqual(self.robot.calls, [])
+        self.assertEqual(self.tick({1: self.red})[0], "following person 1")
+
+    def test_scan_backs_away_from_close_things(self):
+        self.pet.command("follow")
+        self.robot.cm = 10
+        self.tick()
+        self.assertEqual(self.robot.calls, ["go backward"])
+
+    def test_stop_cuts_a_trick_short_and_recenters_the_head(self):
+        self.pet.command("look")
+        self.tick()
+        self.assertEqual(self.robot.calls, ["pan 130"])
+        self.pet.command("stop")
+        self.tick()
+        self.assertEqual(self.robot.calls, ["pan 90"])
+        self.tick({1: self.red})
+        self.assertEqual(self.robot.calls, [])
+
+    def test_shake_then_back_to_following(self):
+        self.pet.click(self.frame, {1: self.red}, 100, 300)
+        self.pet.command("shake")
+        steps = []
+        for _ in range(3):
+            self.tick({1: self.red})
+            steps += self.robot.calls
+        self.assertEqual(steps, ["drive forward", "drive backward"] * 3)
+        self.assertEqual(self.tick({1: self.red})[0], "following person 1")
+
+    def test_shake_does_not_creep_backward_when_blocked(self):
+        self.robot.cm = 10
+        self.pet.command("shake")
+        self.tick()
+        self.assertEqual(self.robot.calls, [])
+
+    def test_voice_phrases(self):
+        self.assertEqual(parse("dudu follow"), "follow")
+        self.assertEqual(parse("due due look"), "look")
+        self.assertEqual(parse("[unk] dudu stop [unk]"), "stop")
+        for chatter in ("", "[unk]", "follow", "stop", "[unk] look", "dudu", "[unk] dudu shake [unk]"):
+            self.assertIsNone(parse(chatter))
 
 
 if __name__ == "__main__":

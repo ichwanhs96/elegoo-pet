@@ -24,7 +24,7 @@ class Robot:
         self._send_lock = threading.Lock()
         self._frames = queue.Queue()
         self._ids = itertools.count(1)
-        self._angle = None  # unknown until the first pan
+        self.angle = None  # unknown until the first pan
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
 
@@ -55,7 +55,7 @@ class Robot:
         self.stop()
         self._ask("ok", N=5, D1=1, D2=angle)
         time.sleep(0.6)  # the firmware replies before the servo arrives
-        self._angle = angle
+        self.angle = angle
 
     def go(self, direction, speed=100, ms=300):
         """Start moving and return at once. The robot stops after ms unless sent another go. No obstacle check."""
@@ -69,7 +69,7 @@ class Robot:
         """Move for ms milliseconds. Returns False if something in front prevented or cut it short."""
         forward = direction == "forward"
         if forward:
-            if self._angle != CENTER:  # the distance sensor turns with the head
+            if self.angle != CENTER:  # the distance sensor turns with the head
                 self.pan(CENTER)
             if self._blocked():
                 return False
