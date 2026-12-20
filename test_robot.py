@@ -263,7 +263,7 @@ class PetTest(unittest.TestCase):
         self.assertEqual(self.robot.calls, ["go backward"])
 
     def test_stop_cuts_a_trick_short_and_recenters_the_head(self):
-        self.pet.command("look")
+        self.pet.command("shake")
         self.tick()
         self.assertEqual(self.robot.calls, ["pan 130"])
         self.pet.command("stop")
@@ -272,9 +272,9 @@ class PetTest(unittest.TestCase):
         self.tick({1: self.red})
         self.assertEqual(self.robot.calls, [])
 
-    def test_shake_then_back_to_following(self):
+    def test_dance_then_back_to_following(self):
         self.pet.click(self.frame, {1: self.red}, 100, 300)
-        self.pet.command("shake")
+        self.pet.command("dance")
         steps = []
         for _ in range(3):
             self.tick({1: self.red})
@@ -282,18 +282,19 @@ class PetTest(unittest.TestCase):
         self.assertEqual(steps, ["drive forward", "drive backward"] * 3)
         self.assertEqual(self.tick({1: self.red})[0], "following person 1")
 
-    def test_shake_does_not_creep_backward_when_blocked(self):
+    def test_dance_does_not_creep_backward_when_blocked(self):
         self.robot.cm = 10
-        self.pet.command("shake")
+        self.pet.command("dance")
         self.tick()
         self.assertEqual(self.robot.calls, [])
 
     def test_voice_phrases(self):
         self.assertEqual(parse("dudu follow"), "follow")
-        self.assertEqual(parse("due due look"), "look")
+        self.assertEqual(parse("due due shake"), "shake")
         self.assertEqual(parse("dudu find me"), "follow")
+        self.assertEqual(parse("dudu dance"), "dance")
         self.assertEqual(parse("[unk] dudu stop [unk]"), "stop")
-        for chatter in ("", "[unk]", "follow", "stop", "[unk] look", "dudu", "[unk] dudu shake [unk]"):
+        for chatter in ("", "[unk]", "follow", "stop", "[unk] dance", "dudu look", "dudu", "[unk] dudu shake [unk]"):
             self.assertIsNone(parse(chatter))
 
 

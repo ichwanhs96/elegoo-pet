@@ -34,8 +34,8 @@ In `follow.py`:
 | Click a person | Follow them |
 | Click empty space, or "dudu stop" | Stop |
 | "dudu follow" or "dudu find me" | Mark and follow the first person it sees |
-| "dudu shake" | Rock forward and back |
-| "dudu look" | Turn the camera left and right |
+| "dudu dance" | Rock forward and back |
+| "dudu shake" | Turn the camera left and right |
 | q | Quit |
 
 If it loses the person, it turns once around on the spot to look for them,

@@ -1,7 +1,7 @@
 """Follow one person, by mouse or voice.
 
 Click a person to follow them, click empty space to stop, press q to quit.
-Or say "dudu follow", "dudu find me", "dudu stop", "dudu shake" or "dudu look".
+Or say "dudu follow", "dudu find me", "dudu stop", "dudu dance" or "dudu shake".
 """
 
 import queue
@@ -108,9 +108,9 @@ class Pet:
         elif word == "stop":
             self.following, self.trick = False, []
             self.halt()
-        elif word == "shake":
+        elif word == "dance":
             self.trick = [self.rock] * 3
-        elif word == "look":
+        elif word == "shake":
             self.trick = [lambda: robot.pan(130), lambda: robot.pan(50)] * 3
 
     def click(self, frame, people, x, y):

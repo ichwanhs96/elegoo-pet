@@ -1,4 +1,4 @@
-"""Listen for "dudu follow / find me / stop / shake / look" on the Mac's default microphone, offline."""
+"""Listen for "dudu follow / find me / stop / dance / shake" on the Mac's default microphone, offline."""
 
 import json
 import queue
@@ -9,7 +9,7 @@ import vosk
 
 MODEL_NAME = "vosk-model-small-en-us-0.15"
 # "follow" already marks the first person it sees and scans if there is nobody, so "find me" is the same.
-COMMANDS = {"follow": "follow", "find me": "follow", "stop": "stop", "shake": "shake", "look": "look"}
+COMMANDS = {"follow": "follow", "find me": "follow", "stop": "stop", "dance": "dance", "shake": "shake"}
 NAMES = ("dudu", "due due", "doo doo", "do do")  # how the recognizer spells the robot's name
 SILENT_S = 5
 
@@ -39,7 +39,7 @@ def listen(on_command):
             samplerate=rate, blocksize=rate // 10, dtype="int16", channels=1,
             callback=lambda data, *_: audio.put(bytes(data)),
         ):
-            print("Voice control is on: say dudu follow, find me, stop, shake or look.")
+            print("Voice control is on: say dudu follow, find me, stop, dance or shake.")
             blocks, heard_sound = 0, False
             while True:
                 data = audio.get()
