@@ -20,6 +20,7 @@ uv run robot.py distance          # cm, up to 150
 uv run robot.py pan 60            # 10 right, 90 center, 170 left
 uv run robot.py left --ms 200     # also right, forward, backward
 uv run robot.py stop
+uv run follow.py                  # follow the nearest person, q stops
 uv run detect.py                  # live video with people marked, q quits
 uv run detect.py --distance       # also shows the distance sensor; robot.py can't connect meanwhile
 uv run detect.py 0                # same, using a webcam
@@ -39,7 +40,8 @@ with Robot() as robot:
 ## Safety
 
 - Every move is timed by the robot itself, 2 seconds at most.
-- `forward` centers the head, then refuses or stops if something is within 20 cm.
+- `forward` centers the head, then refuses or stops if something is within 15 cm.
+- `follow.py` backs up when something is closer than 15 cm, without seeing what is behind it.
 - Other directions have no sensor. Nothing detects table edges or stairs, so test on the floor.
 
 ## Test

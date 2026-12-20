@@ -10,7 +10,7 @@ import threading
 import time
 
 HOST, PORT = "192.168.4.1", 100
-STOP_CM = 20
+STOP_CM = 15
 CENTER = 90
 DIRECTIONS = {"left": 1, "right": 2, "forward": 3, "backward": 4}
 

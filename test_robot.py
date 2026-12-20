@@ -8,6 +8,7 @@ import time
 import unittest
 
 from detect import watch_distance
+from follow import next_move
 from robot import Robot
 
 
@@ -75,7 +76,7 @@ class RobotTest(unittest.TestCase):
         self.assertEqual((move["D1"], move["D2"], move["T"]), (3, 90, 200))
 
     def test_forward_refuses_when_blocked_or_sensor_fails(self):
-        for cm in (20, 0):
+        for cm in (15, 0):
             fake, robot = self.connect(cm)
             self.assertFalse(robot.drive("forward"))
             self.assertNotIn(2, fake.sent())
@@ -115,6 +116,27 @@ class RobotTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             robot.pan(180)
         self.assertEqual(fake.commands, [])
+
+
+class NextMoveTest(unittest.TestCase):
+    def test_decisions(self):
+        centered, right, left = (0.0, 0.8, 0.2), (0.4, 0.8, 0.2), (-0.9, 0.8, 0.2)
+        filling_view = (0.0, 1.0, 0.6)
+        cases = [
+            (0, centered, None),  # sensor failed
+            (14, None, ("backward", 150)),  # too close, even with nobody in view
+            (14, right, ("backward", 150)),
+            (15, centered, None),
+            (25, centered, None),
+            (26, centered, ("forward", 300)),
+            (150, None, None),
+            (150, right, ("right", 200)),
+            (150, left, ("left", 300)),
+            (150, filling_view, None),  # sensor missed them, camera did not
+        ]
+        for cm, person, expected in cases:
+            with self.subTest(cm=cm, person=person):
+                self.assertEqual(next_move(cm, person), expected)
 
 
 if __name__ == "__main__":

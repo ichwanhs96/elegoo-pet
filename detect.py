@@ -13,6 +13,7 @@ from robot import STOP_CM, Robot
 STREAM = "http://192.168.4.1:81/stream"
 MODEL = Path(__file__).with_name("yolo26n.pt")
 PERSON = 0  # COCO class id
+GREEN, RED = (0, 255, 0), (0, 0, 255)
 
 
 def detections(source=STREAM, confidence=0.5):
@@ -23,11 +24,29 @@ def detections(source=STREAM, confidence=0.5):
 
 
 def nearest(result):
-    """(offset, height) of the biggest person, or None. offset: -1 left edge, 0 center, 1 right edge."""
+    """(offset, height, width) of the biggest person, or None. offset: -1 left edge, 0 center, 1 right edge."""
     if not len(result.boxes):
         return None
-    x, _, _, height = max(result.boxes.xywhn.tolist(), key=lambda box: box[2] * box[3])
-    return x * 2 - 1, height
+    x, _, width, height = max(result.boxes.xywhn.tolist(), key=lambda box: box[2] * box[3])
+    return x * 2 - 1, height, width
+
+
+def person_line(person):
+    text = f"person: offset {person[0]:+.2f}, height {person[1]:.0%}" if person else "nobody"
+    return text, GREEN
+
+
+def distance_line(cm):
+    return (f"distance: {cm} cm" if cm else "distance: no reading"), GREEN if cm and cm > STOP_CM else RED
+
+
+def show(result, *lines):
+    """Draw the frame with (text, color) lines on it. Returns True when q is pressed."""
+    frame = result.plot()
+    for row, (text, color) in enumerate(lines, 1):
+        cv2.putText(frame, text, (10, 35 * row), cv2.FONT_HERSHEY_SIMPLEX, 1, color, 2)
+    cv2.imshow("robot", frame)
+    return cv2.waitKey(1) == ord("q")
 
 
 def watch_distance(reading, connect=Robot):
@@ -54,17 +73,10 @@ def main():
         threading.Thread(target=watch_distance, args=(reading,), daemon=True).start()
 
     for result in detections(args.source):
-        person = nearest(result)
-        label = f"person: offset {person[0]:+.2f}, height {person[1]:.0%}" if person else "nobody"
-        frame = result.plot()
-        cv2.putText(frame, label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
+        lines = [person_line(nearest(result))]
         if args.distance:
-            cm = reading["cm"]
-            text = f"distance: {cm} cm" if cm else "distance: no reading"
-            color = (0, 255, 0) if cm and cm > STOP_CM else (0, 0, 255)
-            cv2.putText(frame, text, (10, 70), cv2.FONT_HERSHEY_SIMPLEX, 1.2, color, 3)
-        cv2.imshow("robot", frame)
-        if cv2.waitKey(1) == ord("q"):
+            lines.append(distance_line(reading["cm"]))
+        if show(result, *lines):
             break
 
 
