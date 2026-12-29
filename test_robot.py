@@ -6,13 +6,14 @@ import socket
 import threading
 import time
 import unittest
+from pathlib import Path
 
 import numpy as np
 
 from detect import watch_distance
 from follow import LOST_S, SCAN_S, Pet, Target, next_move
 from robot import Robot
-from voice import parse
+from voice import MODEL_NAME, parse, recognizer
 
 
 class FakeRobot:
@@ -338,6 +339,17 @@ class PetTest(unittest.TestCase):
         self.assertEqual(parse("[unk] dudu stop [unk]"), "stop")
         for chatter in ("", "[unk]", "follow", "stop", "[unk] dance", "dudu look", "dudu", "[unk] dudu shake [unk]"):
             self.assertIsNone(parse(chatter))
+
+    def test_other_pet_name(self):
+        self.assertEqual(parse("robert follow", names=("robert",)), "follow")
+        self.assertEqual(parse("[unk] robert stop", names=("robert",)), "stop")
+        self.assertIsNone(parse("dudu follow", names=("robert",)))
+
+    @unittest.skipUnless((Path.home() / ".cache/vosk" / MODEL_NAME).exists(), "speech model not downloaded")
+    def test_unknown_pet_name_is_refused(self):
+        recognizer(16000, names=("robert",))
+        with self.assertRaisesRegex(ValueError, "zorblax"):
+            recognizer(16000, names=("zorblax",))
 
 
 if __name__ == "__main__":

@@ -38,6 +38,16 @@ In `follow.py`:
 | "dudu follow" or "dudu find me" | Mark and follow the first person it sees |
 | "dudu dance" | Rock forward and back |
 | "dudu shake" | Turn the camera left and right |
+
+"dudu" is the robot's name. To give yours another one, change `NAME` at the top of `voice.py`,
+or set it for one run:
+
+```bash
+PET_NAME=robert uv run follow.py     # then say "robert follow"
+```
+
+The name must be a word the offline speech model knows; if it isn't, voice control says so and
+turns off while mouse control keeps working. Common names and English words are fine.
 | q | Quit |
 
 If it loses the person, it turns once around on the spot to look for them,

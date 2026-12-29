@@ -1,7 +1,7 @@
 """Follow one person, by mouse or voice.
 
 Click a person to follow them, click empty space to stop, press q to quit.
-Or say "dudu follow", "dudu find me", "dudu stop", "dudu dance" or "dudu shake".
+Or say "<name> follow", "find me", "stop", "dance" or "shake", where <name> is voice.NAME (dudu unless changed).
 """
 
 import queue
@@ -14,7 +14,7 @@ from ultralytics import YOLO
 
 from detect import GREEN, MODEL, PERSON, STREAM, WINDOW, distance_line, place, show
 from robot import CENTER, STOP_CM, Robot
-from voice import listen
+from voice import NAME, listen
 
 TRACKER = Path(__file__).with_name("tracker.yaml")
 RESUME_CM = 25  # gap above STOP_CM, or the robot would rock back and forth
@@ -200,7 +200,7 @@ class Pet:
 
         cm = self.robot.distance()
         if not self.following:
-            return "click a person, or say dudu follow", None, cm, None
+            return f"click a person, or say {NAME} follow", None, cm, None
 
         if self.target.id is None and people:
             x1, y1, x2, y2 = max(people.values(), key=lambda box: (box[2] - box[0]) * (box[3] - box[1]))

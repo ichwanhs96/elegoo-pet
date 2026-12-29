@@ -1,6 +1,7 @@
 # Architecture
 
-Dudu is an Elegoo Smart Robot Car V4.0 running its stock firmware. All the thinking
+Dudu is an Elegoo Smart Robot Car V4.0 running its stock firmware. (The name is a setting:
+`NAME` in `voice.py`, or `PET_NAME` when running.) All the thinking
 happens on a Mac: the robot only streams video and obeys simple timed commands.
 
 ## Hardware and network
@@ -69,7 +70,7 @@ flowchart TD
 |---|---|
 | `robot.py` | Talks to the robot over TCP. Answers heartbeats in a background thread. Every move is timed by the robot itself, and `forward` refuses to drive within 15 cm of something. Also a command line tool. |
 | `detect.py` | Finds people in the video and draws the overlay. Runs alone as a viewer, optionally with the distance sensor. |
-| `voice.py` | Listens on the default microphone with a fixed list of phrases, so random speech rarely matches. |
+| `voice.py` | Listens on the default microphone with a fixed list of phrases, so random speech rarely matches. Holds the pet's name, and refuses a name the speech model cannot hear. |
 | `follow.py` | The pet. Each video frame it reads commands, picks the target, decides a move and draws the result. |
 | `test_robot.py` | Unit tests with a fake robot server and fake people, no hardware needed. |
 
