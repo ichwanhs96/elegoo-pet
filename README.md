@@ -2,6 +2,8 @@
 
 Drives an Elegoo Smart Robot Car V4.0 (stock firmware) from a Mac and finds people in its camera video.
 
+How it fits together, with diagrams: [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Setup
 
 Do this while online. The robot's own Wi-Fi has no internet.
@@ -42,7 +44,8 @@ If it loses the person, it turns once around on the spot to look for them,
 starting the way they were walking, or else the side they were last on. It pauses when it
 sees someone and compares their clothes with every look it remembers from following:
 0.7 or better is them, 0.4 or better is accepted if they are alone, less is someone else.
-Voice uses the Mac's default microphone and works offline.
+Voice works offline and uses the Mac's default input when the program starts; it prints that
+microphone's name. Pick a different one under System Settings > Sound > Input, then restart.
 
 From Python:
 

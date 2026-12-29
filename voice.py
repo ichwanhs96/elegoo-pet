@@ -32,14 +32,15 @@ def recognizer(rate):
 def listen(on_command):
     """Call on_command(word) for every command heard. Runs forever, so use a thread."""
     try:
-        rate = int(sounddevice.query_devices(kind="input")["default_samplerate"])
+        microphone = sounddevice.query_devices(kind="input")
+        rate = int(microphone["default_samplerate"])
         recognize = recognizer(rate)
         audio = queue.Queue()
         with sounddevice.RawInputStream(
             samplerate=rate, blocksize=rate // 10, dtype="int16", channels=1,
             callback=lambda data, *_: audio.put(bytes(data)),
         ):
-            print("Voice control is on: say dudu follow, find me, stop, dance or shake.")
+            print(f"Voice control is on with {microphone['name']}: say dudu follow, find me, stop, dance or shake.")
             blocks, heard_sound = 0, False
             while True:
                 data = audio.get()
